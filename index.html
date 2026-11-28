@@ -1,0 +1,2257 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0b0f19" />
+  <title>Expense Tracker & Receipt Intelligence</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Inter Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            appbg: '#0b0f19',
+            cardbg: '#111827',
+            cardhover: '#1a2234',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      background-color: #0b0f19;
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+      font-variant-numeric: tabular-nums;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b0f19;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+    .glass-card {
+      background: linear-gradient(155deg, rgba(17, 24, 39, 0.96), rgba(13, 19, 32, 0.98));
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .glass-card:hover {
+      border-color: rgba(16, 185, 129, 0.35);
+      box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.45);
+    }
+    .tab-active {
+      background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+      color: #ffffff;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3);
+    }
+    @keyframes slideUp {
+      from { transform: translateY(18px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-slide-up {
+      animation: slideUp 0.22s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-24 md:pb-10 selection:bg-emerald-500 selection:text-white">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+
+  <!-- Top Navigation & Token-Authenticated Sheet Sync Bar -->
+  <header class="sticky top-0 z-40 bg-[#0b0f19]/90 backdrop-blur-md border-b border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">Expense Tracker</h1>
+            <span id="sync-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              <span id="sync-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+              <span id="sync-status-text">Not Connected</span>
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 hidden sm:block">Token-Authenticated Google Sheet Sync • Merchant & Itemized Receipt Analytics</p>
+        </div>
+      </div>
+
+      <!-- Right Actions -->
+      <div class="flex items-center gap-2">
+        <!-- Offline Queue Pill -->
+        <button id="offline-queue-btn" onclick="syncOfflineQueue()" class="hidden items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition">
+          <svg class="w-3.5 h-3.5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+          <span id="offline-queue-count">0 Queued</span>
+        </button>
+
+        <!-- Manual Refresh Sync -->
+        <button id="sync-now-btn" onclick="fetchFromGoogleSheet()" title="Refresh from Google Sheet" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-[#111827] hover:bg-slate-800 text-slate-200 border border-slate-700/80 transition">
+          <svg id="sync-icon" class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>Sync</span>
+        </button>
+
+        <!-- Sheet Sync Settings Button -->
+        <button onclick="openModal('sheets-modal')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-[#111827] hover:bg-slate-800 text-emerald-300 border border-emerald-500/35 transition">
+          <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+          <span>Sheet Sync</span>
+        </button>
+
+        <!-- Desktop Add Button -->
+        <button onclick="openAddExpenseModal()" class="hidden md:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg shadow-emerald-600/25 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          <span>Add Expense</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 space-y-6">
+
+    <!-- Onboarding Empty-State Banner (Shown until URL + Token are configured) -->
+    <div id="connect-prompt-banner" class="glass-card rounded-2xl p-5 sm:p-6 border-l-4 border-l-emerald-500 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div class="space-y-1.5">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider rounded bg-emerald-500/20 text-emerald-300">Zero-Data Repo Ready</span>
+          <h2 class="text-base sm:text-lg font-bold text-white">Connect Your Google Apps Script Endpoint</h2>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
+          No spreadsheet URLs, tokens, or personal expenses are stored in this repository. Tap <strong class="text-white">Connect Sheet</strong> to paste your <code class="text-emerald-300 bg-slate-900 px-1.5 py-0.5 rounded">/exec</code> Web App URL and secret token into this device's private browser storage.
+        </p>
+      </div>
+      <div class="flex items-center gap-2.5 shrink-0 w-full md:w-auto">
+        <button onclick="openModal('sheets-modal')" class="flex-1 md:flex-initial px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25 transition">
+          Connect Sheet Now
+        </button>
+        <button onclick="loadSamplePreview()" class="px-3.5 py-2.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+          Load Sample Preview
+        </button>
+      </div>
+    </div>
+
+    <!-- Filter Controls Bar -->
+    <section class="glass-card rounded-2xl p-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <!-- Period / Month Filter -->
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Period (Month)</label>
+          <select id="filter-period" onchange="applyFilters()" class="w-full bg-[#0b0f19] border border-slate-700/90 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+            <option value="ALL">All Periods</option>
+          </select>
+        </div>
+
+        <!-- Account Filter -->
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Account / Card</label>
+          <select id="filter-account" onchange="applyFilters()" class="w-full bg-[#0b0f19] border border-slate-700/90 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+            <option value="ALL">All Accounts</option>
+          </select>
+        </div>
+
+        <!-- Category Filter -->
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Category</label>
+          <select id="filter-category" onchange="applyFilters()" class="w-full bg-[#0b0f19] border border-slate-700/90 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+            <option value="ALL">All Categories</option>
+          </select>
+        </div>
+
+        <!-- Search Input -->
+        <div class="sm:col-span-2 lg:col-span-2">
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Search Merchant, Item, or Source</label>
+          <div class="relative flex items-center">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input id="filter-search" oninput="applyFilters()" type="text" placeholder="Search merchant, receipt item, card..." class="w-full bg-[#0b0f19] border border-slate-700/90 rounded-xl pl-10 pr-20 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+            <button onclick="resetFilters()" class="absolute right-2 px-2.5 py-1 text-xs font-medium text-slate-400 hover:text-white bg-slate-800 rounded-lg">Reset</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- KPI Summary Cards (5 Cards: Total Spend, Transactions, Daily Avg, Top Category, Top Merchant) -->
+    <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+      <!-- Total Spend -->
+      <div class="glass-card rounded-2xl p-4">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total Spend</span>
+          <span class="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+          </span>
+        </div>
+        <div id="kpi-total-spend" class="text-xl sm:text-2xl font-extrabold text-white mt-2 tracking-tight">$0.00</div>
+        <div id="kpi-tax-tip-sub" class="text-[11px] text-slate-400 mt-1 truncate">Tax $0.00 • Tip $0.00</div>
+      </div>
+
+      <!-- Transactions -->
+      <div class="glass-card rounded-2xl p-4">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Transactions</span>
+          <span class="p-1.5 rounded-lg bg-indigo-500/15 text-indigo-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2" /></svg>
+          </span>
+        </div>
+        <div id="kpi-tx-count" class="text-xl sm:text-2xl font-extrabold text-white mt-2 tracking-tight">0</div>
+        <div id="kpi-avg-ticket" class="text-[11px] text-slate-400 mt-1 truncate">Avg ticket: $0.00</div>
+      </div>
+
+      <!-- Daily Average -->
+      <div class="glass-card rounded-2xl p-4">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Daily Avg</span>
+          <span class="p-1.5 rounded-lg bg-cyan-500/15 text-cyan-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+          </span>
+        </div>
+        <div id="kpi-daily-avg" class="text-xl sm:text-2xl font-extrabold text-white mt-2 tracking-tight">$0.00</div>
+        <div id="kpi-days-span" class="text-[11px] text-slate-400 mt-1 truncate">0 active days</div>
+      </div>
+
+      <!-- Top Category -->
+      <div class="glass-card rounded-2xl p-4">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Top Category</span>
+          <span class="p-1.5 rounded-lg bg-amber-500/15 text-amber-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z" /></svg>
+          </span>
+        </div>
+        <div id="kpi-top-cat" class="text-base sm:text-lg font-bold text-white mt-2 truncate">—</div>
+        <div id="kpi-top-cat-sub" class="text-[11px] text-emerald-400 font-medium mt-1 truncate">$0.00 (0%)</div>
+      </div>
+
+      <!-- Top Merchant -->
+      <div class="glass-card rounded-2xl p-4 col-span-2 md:col-span-1">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Top Merchant</span>
+          <span class="p-1.5 rounded-lg bg-rose-500/15 text-rose-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5" /></svg>
+          </span>
+        </div>
+        <div id="kpi-top-merch" class="text-base sm:text-lg font-bold text-white mt-2 truncate">—</div>
+        <div id="kpi-top-merch-sub" class="text-[11px] text-emerald-400 font-medium mt-1 truncate">$0.00 (0 visits)</div>
+      </div>
+    </section>
+
+    <!-- View Navigation Tabs -->
+    <div class="flex items-center justify-between gap-2 overflow-x-auto pb-1">
+      <div class="inline-flex p-1.5 rounded-2xl bg-[#111827] border border-slate-800 gap-1">
+        <button onclick="switchTab('overview')" id="tab-overview" class="tab-btn tab-active px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap">
+          Overview & Categories
+        </button>
+        <button onclick="switchTab('merchants')" id="tab-merchants" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition whitespace-nowrap">
+          Merchants
+        </button>
+        <button onclick="switchTab('items')" id="tab-items" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition whitespace-nowrap flex items-center gap-1.5">
+          <span>Items & Receipts</span>
+          <span class="px-1.5 py-0.5 text-[10px] rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Line-Item</span>
+        </button>
+        <button onclick="switchTab('ledger')" id="tab-ledger" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition whitespace-nowrap">
+          Sheet Ledger
+        </button>
+        <button onclick="switchTab('rules')" id="tab-rules" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition whitespace-nowrap">
+          Auto-Rules
+        </button>
+      </div>
+
+      <!-- Export Backup Action -->
+      <div class="hidden lg:flex items-center gap-2">
+        <button onclick="exportCSV()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-[#111827] hover:bg-slate-800 text-slate-300 border border-slate-700/80 transition">
+          <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+          <span>Export CSV Backup</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: OVERVIEW & CATEGORY BREAKDOWN                                 -->
+    <!-- ===================================================================== -->
+    <div id="view-overview" class="space-y-6 animate-slide-up">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Category Chart Card -->
+        <div class="lg:col-span-7 glass-card rounded-2xl p-5 flex flex-col justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-base font-bold text-white">Spending by Category</h2>
+              <p class="text-xs text-slate-400">Tap any slice or bar to filter transactions</p>
+            </div>
+            <div class="inline-flex rounded-xl bg-[#0b0f19] p-1 border border-slate-800">
+              <button id="cat-chart-doughnut-btn" onclick="setCategoryChartType('doughnut')" class="px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-600 text-white">Donut</button>
+              <button id="cat-chart-bar-btn" onclick="setCategoryChartType('bar')" class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">Bar</button>
+            </div>
+          </div>
+          <div class="relative w-full h-72 sm:h-80 flex items-center justify-center">
+            <canvas id="categoryChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Category Breakdown List -->
+        <div class="lg:col-span-5 glass-card rounded-2xl p-5 flex flex-col">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-base font-bold text-white">Category Leaderboard</h2>
+              <p class="text-xs text-slate-400">Share of filtered spend</p>
+            </div>
+            <span id="cat-count-badge" class="text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">0 categories</span>
+          </div>
+          <div id="category-breakdown-list" class="space-y-3 overflow-y-auto max-h-80 pr-1"></div>
+        </div>
+      </div>
+
+      <!-- Monthly Trend & Account Split -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-7 glass-card rounded-2xl p-5">
+          <div class="mb-4">
+            <h2 class="text-base font-bold text-white">Monthly Spend Trajectory</h2>
+            <p class="text-xs text-slate-400">Comparison across Period (`YYYY-MM`)</p>
+          </div>
+          <div class="relative w-full h-64">
+            <canvas id="monthlyTrendChart"></canvas>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 glass-card rounded-2xl p-5">
+          <div class="mb-4">
+            <h2 class="text-base font-bold text-white">Spend by Payment Account</h2>
+            <p class="text-xs text-slate-400">Cards & accounts from your sheet</p>
+          </div>
+          <div id="account-breakdown-list" class="space-y-3 overflow-y-auto max-h-64 pr-1"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: MERCHANTS BREAKDOWN (WITH SMART DESCRIPTOR NORMALIZATION)     -->
+    <!-- ===================================================================== -->
+    <div id="view-merchants" class="hidden space-y-6 animate-slide-up">
+      <div class="glass-card rounded-2xl p-5">
+        <div class="mb-4">
+          <h2 class="text-base font-bold text-white">Top 10 Merchants by Spend</h2>
+          <p class="text-xs text-slate-400">Automatically normalizes raw bank/card descriptors into clean merchant names</p>
+        </div>
+        <div class="relative w-full h-72 sm:h-80">
+          <canvas id="merchantChart"></canvas>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-2xl overflow-hidden">
+        <div class="p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-white">Merchant Drill-Down Directory</h2>
+            <p class="text-xs text-slate-400">Tap any merchant row to inspect individual transactions & items</p>
+          </div>
+          <span id="merchant-total-badge" class="text-xs font-medium px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 self-start sm:self-auto">0 Merchants</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-400 bg-slate-900/50">
+                <th class="py-3.5 px-4">Normalized Merchant</th>
+                <th class="py-3.5 px-4">Category</th>
+                <th class="py-3.5 px-4 text-right">Visits</th>
+                <th class="py-3.5 px-4 text-right">Avg Ticket</th>
+                <th class="py-3.5 px-4 text-right">Total Spend</th>
+              </tr>
+            </thead>
+            <tbody id="merchant-table-body" class="divide-y divide-slate-800/80 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 3: ITEMS & RECEIPT LINE-ITEM ANALYTICS                           -->
+    <!-- ===================================================================== -->
+    <div id="view-items" class="hidden space-y-6 animate-slide-up">
+      <div class="glass-card rounded-2xl p-4 sm:p-5 border border-emerald-500/25 bg-gradient-to-r from-emerald-950/30 to-[#111827]">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 text-[11px] font-bold uppercase rounded bg-emerald-500/20 text-emerald-300">Receipt Line-Item Engine</span>
+              <h2 class="text-base font-bold text-white">Item-Level Price History & Frequency</h2>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed max-w-3xl">
+              Tracks every item logged in your <code class="text-emerald-300 bg-slate-900 px-1.5 py-0.5 rounded">Items</code> column—both comma-separated descriptions and itemized receipt lines (<code class="text-teal-300 bg-slate-900 px-1.5 py-0.5 rounded">Item Name (2 x $4.99)</code> or individual line rows).
+            </p>
+          </div>
+          <button onclick="openAddExpenseModal(true)" class="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/20 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+            <span>+ Log Itemized Receipt</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="glass-card rounded-2xl p-4">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Unique Tracked Items</span>
+          <div id="item-kpi-unique" class="text-2xl font-extrabold text-white mt-1">0</div>
+          <p class="text-xs text-slate-400 mt-0.5">Parsed across receipts</p>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Exact-Priced Line Items</span>
+          <div id="item-kpi-priced" class="text-2xl font-extrabold text-emerald-400 mt-1">0</div>
+          <p class="text-xs text-slate-400 mt-0.5">With unit price telemetry</p>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Most Frequent Item</span>
+          <div id="item-kpi-top" class="text-lg font-bold text-white mt-1 truncate">—</div>
+          <p id="item-kpi-top-sub" class="text-xs text-emerald-400 mt-0.5">0 occurrences</p>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-2xl overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-bold text-white">Aggregated Items Breakdown</h3>
+            <p class="text-xs text-slate-400">Unit price range, frequency, stores bought at, and total spend</p>
+          </div>
+          <input id="item-local-search" oninput="renderItemsView()" type="text" placeholder="Filter specific item..." class="bg-[#0b0f19] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 w-full sm:w-64" />
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-400 bg-slate-900/50">
+                <th class="py-3.5 px-4">Item Description</th>
+                <th class="py-3.5 px-4">Merchants</th>
+                <th class="py-3.5 px-4 text-right">Qty / Count</th>
+                <th class="py-3.5 px-4 text-right">Avg / Range Unit</th>
+                <th class="py-3.5 px-4 text-right">Total Spend</th>
+              </tr>
+            </thead>
+            <tbody id="items-table-body" class="divide-y divide-slate-800/80 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 4: SHEET LEDGER (EXACT 9-COLUMN GOOGLE SHEET SCHEMA)             -->
+    <!-- ===================================================================== -->
+    <div id="view-ledger" class="hidden space-y-4 animate-slide-up">
+      <div class="glass-card rounded-2xl overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-white">Expenses Tab Ledger</h2>
+            <p class="text-xs text-slate-400">Exact 9-column Google Sheet mirror • Tap a Category badge to reclassify</p>
+          </div>
+          <button onclick="exportCSV()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 self-start sm:self-auto">
+            <span>Export CSV Backup</span>
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[920px]">
+            <thead>
+              <tr class="border-b border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-400 bg-slate-900/60">
+                <th class="py-3 px-4">Date Purchased</th>
+                <th class="py-3 px-4">Store / Merchant</th>
+                <th class="py-3 px-4">Category</th>
+                <th class="py-3 px-4">Items</th>
+                <th class="py-3 px-4 text-right">Tax</th>
+                <th class="py-3 px-4 text-right">Tip</th>
+                <th class="py-3 px-4 text-right">Total</th>
+                <th class="py-3 px-4">Account</th>
+                <th class="py-3 px-4">Source • Period</th>
+              </tr>
+            </thead>
+            <tbody id="ledger-table-body" class="divide-y divide-slate-800/80 text-xs sm:text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 5: AUTO-CATEGORIZATION RULES ENGINE                              -->
+    <!-- ===================================================================== -->
+    <div id="view-rules" class="hidden space-y-6 animate-slide-up">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 glass-card rounded-2xl p-5 space-y-4 self-start">
+          <div>
+            <h2 class="text-base font-bold text-white">Add Merchant Auto-Rule</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Automatically assigns a Category whenever a merchant or item matches your keyword.</p>
+          </div>
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Merchant / Item Keyword (case-insensitive)</label>
+              <input id="rule-keyword-input" type="text" placeholder="e.g. Trader Joe's, Chevron, Frontier" class="w-full bg-[#0b0f19] border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Assign Category</label>
+              <select id="rule-category-select" class="w-full bg-[#0b0f19] border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"></select>
+            </div>
+            <button onclick="addCategoryRule()" class="w-full py-2.5 px-4 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25 transition">
+              Save Rule & Re-Categorize All
+            </button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 glass-card rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-base font-bold text-white">Active Categorization Rules</h2>
+              <p class="text-xs text-slate-400">Stored locally in your browser • Evaluated top to bottom</p>
+            </div>
+            <button onclick="resetDefaultRules()" class="text-xs text-slate-400 hover:text-white underline">Restore Defaults</button>
+          </div>
+          <div id="rules-list-container" class="space-y-2 max-h-[460px] overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0b0f19]/95 backdrop-blur-lg border-t border-slate-800 px-2 py-1.5 flex items-center justify-around">
+    <button onclick="switchTab('overview')" id="mob-tab-overview" class="mob-nav-btn flex flex-col items-center gap-0.5 py-1 px-2 text-emerald-400">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z" /><path stroke-linecap="round" stroke-linejoin="round" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z" /></svg>
+      <span class="text-[10px] font-semibold">Overview</span>
+    </button>
+    <button onclick="switchTab('merchants')" id="mob-tab-merchants" class="mob-nav-btn flex flex-col items-center gap-0.5 py-1 px-2 text-slate-400">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5" /></svg>
+      <span class="text-[10px] font-medium">Merchants</span>
+    </button>
+
+    <!-- Center Floating + Add Button -->
+    <button onclick="openAddExpenseModal()" class="-mt-6 p-3.5 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-white shadow-xl shadow-emerald-600/40 flex items-center justify-center active:scale-95 transition" aria-label="Add Expense">
+      <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
+    </button>
+
+    <button onclick="switchTab('items')" id="mob-tab-items" class="mob-nav-btn flex flex-col items-center gap-0.5 py-1 px-2 text-slate-400">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" /></svg>
+      <span class="text-[10px] font-medium">Items</span>
+    </button>
+    <button onclick="switchTab('ledger')" id="mob-tab-ledger" class="mob-nav-btn flex flex-col items-center gap-0.5 py-1 px-2 text-slate-400">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+      <span class="text-[10px] font-medium">Ledger</span>
+    </button>
+  </nav>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 1: TOKEN-AUTHENTICATED GOOGLE SHEETS SYNC DRAWER                  -->
+  <!-- ======================================================================= -->
+  <div id="sheets-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-[#111827] border border-slate-700 w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl animate-slide-up">
+      <!-- Header -->
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-white">Sheet Sync & Device Credentials</h3>
+            <p class="text-xs text-slate-400">Stored strictly in your phone's localStorage</p>
+          </div>
+        </div>
+        <button onclick="closeModal('sheets-modal')" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <!-- Body -->
+      <div class="p-5 overflow-y-auto space-y-4 text-sm">
+        <div class="bg-[#0b0f19] rounded-2xl p-4 border border-slate-800 space-y-3.5">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-emerald-400 mb-1">1. Google Apps Script Web App URL (/exec)</label>
+            <input id="apps-script-url-input" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full bg-[#111827] border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-emerald-400 mb-1">2. Secret Token (SECRET_TOKEN)</label>
+            <div class="relative flex items-center">
+              <input id="apps-script-token-input" type="password" placeholder="Enter your SECRET_TOKEN" class="w-full bg-[#111827] border border-slate-700 rounded-xl pl-3.5 pr-16 py-2.5 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+              <button type="button" onclick="toggleTokenVisibility()" id="toggle-token-vis-btn" class="absolute right-2.5 px-2 py-1 text-[11px] font-medium text-slate-400 hover:text-white bg-slate-800 rounded-lg">Show</button>
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-2 pt-1">
+            <button onclick="saveAndTestConnection()" class="flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/20 transition">
+              Test Connection & Sync Sheet
+            </button>
+          </div>
+        </div>
+
+        <!-- Sample Preview & Clear Local Data Controls -->
+        <div class="bg-[#0b0f19] rounded-2xl p-4 border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div>
+            <p class="text-xs font-semibold text-white">UI Layout Preview & Local Cache</p>
+            <p class="text-[11px] text-slate-400">Preview charts with sample data or wipe cached device data.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="loadSamplePreview()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Sample Data</button>
+            <button onclick="clearAllLocalData()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-950/60 hover:bg-rose-900/60 text-rose-300 border border-rose-500/30">Clear Cache</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 2: QUICK PURCHASE & ITEMIZED RECEIPT BUILDER MODAL                -->
+  <!-- ======================================================================= -->
+  <div id="add-expense-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-[#111827] border border-slate-700 w-full max-w-xl rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl animate-slide-up">
+      <!-- Header -->
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-white">Add Expense or Itemized Receipt</h3>
+          <p class="text-xs text-slate-400">Appends directly to your Google Sheet `Expenses` tab</p>
+        </div>
+        <button onclick="closeModal('add-expense-modal')" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <!-- Mode Switcher Pill -->
+      <div class="px-5 pt-3">
+        <div class="grid grid-cols-2 p-1 rounded-xl bg-[#0b0f19] border border-slate-800">
+          <button type="button" id="mode-quick-btn" onclick="setEntryMode('quick')" class="py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white transition">
+            Quick Purchase
+          </button>
+          <button type="button" id="mode-receipt-btn" onclick="setEntryMode('receipt')" class="py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">
+            Itemized Receipt Mode
+          </button>
+        </div>
+      </div>
+
+      <!-- Form -->
+      <form id="add-expense-form" onsubmit="handleSaveExpense(event)" class="p-5 overflow-y-auto space-y-4 text-sm">
+        <!-- Common Merchant, Date, Account -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Date Purchased *</label>
+            <input id="form-date" type="date" required class="w-full bg-[#0b0f19] border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Account *</label>
+            <input id="form-account" list="account-datalist" required placeholder="e.g. U.S. Bank ••2764" class="w-full bg-[#0b0f19] border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500" />
+            <datalist id="account-datalist"></datalist>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Store / Merchant *</label>
+            <input id="form-merchant" list="merchant-datalist" oninput="autoPredictFormCategory()" required placeholder="e.g. Starbucks, Sam's Club" class="w-full bg-[#0b0f19] border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500" />
+            <datalist id="merchant-datalist"></datalist>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Category (Auto-Detected)</label>
+            <select id="form-category" class="w-full bg-[#0b0f19] border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"></select>
+          </div>
+        </div>
+
+        <!-- MODE A: QUICK PURCHASE ITEMS NOTE -->
+        <div id="quick-mode-section" class="space-y-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Items / Note (Optional)</label>
+            <input id="form-items-simple" type="text" placeholder="e.g. Oat Milk Latte, Groceries" class="w-full bg-[#0b0f19] border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+
+        <!-- MODE B: ITEMIZED RECEIPT BUILDER & PASTE PARSER -->
+        <div id="receipt-mode-section" class="hidden bg-[#0b0f19] p-3.5 rounded-2xl border border-slate-800 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Receipt Line Items</span>
+            <button type="button" onclick="togglePasteReceiptBox()" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-800 text-emerald-300 border border-slate-700 hover:bg-slate-700 transition">
+              Paste Receipt Text
+            </button>
+          </div>
+
+          <!-- Smart Paste Receipt Text Drawer -->
+          <div id="paste-receipt-box" class="hidden space-y-2 p-2.5 rounded-xl bg-[#111827] border border-slate-700">
+            <p class="text-[11px] text-slate-400">Paste lines like <code class="text-slate-200">Organic Milk $4.99</code> or <code class="text-slate-200">2x Avocado $3.50</code>:</p>
+            <textarea id="paste-receipt-textarea" rows="3" placeholder="Eye of Round Beef $24.80&#10;Organic Eggs 24ct $7.48&#10;Paper Towels $21.98" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg p-2 text-xs text-white focus:outline-none focus:border-emerald-500"></textarea>
+            <button type="button" onclick="parsePastedReceiptText()" class="w-full py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">Parse into Line Items</button>
+          </div>
+
+          <div id="receipt-lines-container" class="space-y-2"></div>
+
+          <button type="button" onclick="addReceiptLineRow()" class="w-full py-2 rounded-xl border border-dashed border-slate-600 text-xs font-semibold text-emerald-400 hover:border-emerald-500 hover:bg-emerald-500/10 transition">
+            + Add Line Item
+          </button>
+
+          <!-- Output Format Option -->
+          <div class="pt-1 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <span class="text-slate-400">Sheet Row Format:</span>
+            <select id="receipt-split-mode" onchange="updateReceiptPreview()" class="bg-[#111827] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200">
+              <option value="single">1 Combined Row (Items: "Name (Qty x $Price), ...")</option>
+              <option value="split">Separate Sheet Row per Item (Proportional Tax/Tip)</option>
+            </select>
+          </div>
+
+          <!-- Live Preview Box -->
+          <div id="receipt-preview-box" class="text-[11px] text-slate-400 bg-[#111827] p-2.5 rounded-xl border border-slate-800">
+            Add line items above to preview sheet rows.
+          </div>
+        </div>
+
+        <!-- Totals: Tax, Tip, Total -->
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-400 mb-1">Tax ($)</label>
+            <input id="form-tax" oninput="recalcFormTotal()" type="number" step="0.01" min="0" value="0.00" class="w-full bg-[#0b0f19] border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-400 mb-1">Tip ($)</label>
+            <input id="form-tip" oninput="recalcFormTotal()" type="number" step="0.01" min="0" value="0.00" class="w-full bg-[#0b0f19] border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-emerald-400 mb-1">Total ($) *</label>
+            <input id="form-total" type="number" step="0.01" required placeholder="0.00" class="w-full bg-[#0b0f19] border border-emerald-500/50 rounded-xl px-3 py-2.5 text-sm font-bold text-white focus:outline-none focus:border-emerald-400" />
+          </div>
+        </div>
+
+        <!-- Source & Period -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-400 mb-1">Source</label>
+            <select id="form-source" class="w-full bg-[#0b0f19] border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+              <option value="App">App</option>
+              <option value="Card">Card</option>
+              <option value="Cash">Cash</option>
+              <option value="Zelle">Zelle</option>
+              <option value="Receipt Scan">Receipt Scan</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-400 mb-1">Period (YYYY-MM)</label>
+            <input id="form-period" type="text" placeholder="2026-11" class="w-full bg-[#0b0f19] border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+
+        <div class="pt-2 flex items-center gap-3">
+          <button type="button" onclick="closeModal('add-expense-modal')" class="flex-1 py-3 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition">Cancel</button>
+          <button type="submit" class="flex-[2] py-3 rounded-xl text-sm font-semibold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg shadow-emerald-600/25 transition">
+            Save & Push to Sheet
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 3: INLINE CATEGORY RECLASSIFICATION                               -->
+  <!-- ======================================================================= -->
+  <div id="category-edit-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#111827] border border-slate-700 w-full max-w-md rounded-3xl p-5 space-y-4 shadow-2xl animate-slide-up">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">Reclassify Transaction</h3>
+        <button onclick="closeModal('category-edit-modal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="bg-[#0b0f19] p-3 rounded-xl border border-slate-800">
+        <div id="edit-cat-merchant" class="text-sm font-bold text-white">Merchant</div>
+        <div id="edit-cat-items" class="text-xs text-slate-400 mt-0.5">Items</div>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-300 mb-1">Select Category</label>
+        <select id="edit-cat-select" class="w-full bg-[#0b0f19] border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"></select>
+      </div>
+      <label class="flex items-center gap-2.5 cursor-pointer select-none">
+        <input id="edit-cat-save-rule" type="checkbox" checked class="w-4 h-4 rounded bg-slate-900 border-slate-700 text-emerald-600 focus:ring-emerald-500" />
+        <span class="text-xs text-slate-300">Always apply this category to <strong id="edit-cat-rule-label" class="text-emerald-300">this merchant</strong></span>
+      </label>
+      <div class="flex gap-2 pt-2">
+        <button onclick="closeModal('category-edit-modal')" class="flex-1 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancel</button>
+        <button onclick="confirmCategoryEdit()" class="flex-1 py-2.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">Update Category</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- JAVASCRIPT APPLICATION LOGIC                                            -->
+  <!-- ======================================================================= -->
+  <script>
+    // -------------------------------------------------------------------------
+    // 1. STORAGE KEYS & CATEGORY DEFINITIONS (ZERO HARDCODED PERSONAL DATA)
+    // -------------------------------------------------------------------------
+    const STORAGE_KEYS = {
+      URL: 'exp_tracker_url',
+      TOKEN: 'exp_tracker_token',
+      EXPENSES: 'exp_tracker_rows_v1',
+      RULES: 'exp_tracker_rules_v1',
+      OVERRIDES: 'exp_tracker_overrides_v1',
+      QUEUE: 'exp_tracker_offline_queue_v1'
+    };
+
+    const CATEGORIES = [
+      'Groceries',
+      'Dining & Delivery',
+      'Coffee & Cafes',
+      'Rent & Housing',
+      'Utilities & Telecom',
+      'Auto Loan & Insurance',
+      'Gas & Transit',
+      'Flights & Travel',
+      'BNPL / Financing',
+      'Transfers & Zelle',
+      'Pet Care',
+      'Shopping & Retail',
+      'Health & Personal Care',
+      'Entertainment & Subscriptions',
+      'Uncategorized'
+    ];
+
+    const CATEGORY_COLORS = {
+      'Groceries': '#10b981',
+      'Dining & Delivery': '#f43f5e',
+      'Coffee & Cafes': '#f59e0b',
+      'Rent & Housing': '#6366f1',
+      'Utilities & Telecom': '#06b6d4',
+      'Auto Loan & Insurance': '#3b82f6',
+      'Gas & Transit': '#8b5cf6',
+      'Flights & Travel': '#0ea5e9',
+      'BNPL / Financing': '#ec4899',
+      'Transfers & Zelle': '#64748b',
+      'Pet Care': '#14b8a6',
+      'Shopping & Retail': '#a855f7',
+      'Health & Personal Care': '#84cc16',
+      'Entertainment & Subscriptions': '#eab308',
+      'Uncategorized': '#475569'
+    };
+
+    const DEFAULT_RULES = [
+      { keyword: 'starbucks', category: 'Coffee & Cafes' },
+      { keyword: 'dutch bros', category: 'Coffee & Cafes' },
+      { keyword: 'coffee', category: 'Coffee & Cafes' },
+      { keyword: 'mcdonald', category: 'Dining & Delivery' },
+      { keyword: 'uber eats', category: 'Dining & Delivery' },
+      { keyword: 'doordash', category: 'Dining & Delivery' },
+      { keyword: 'five guys', category: 'Dining & Delivery' },
+      { keyword: 'capriotti', category: 'Dining & Delivery' },
+      { keyword: 'panda express', category: 'Dining & Delivery' },
+      { keyword: 'chipotle', category: 'Dining & Delivery' },
+      { keyword: 'sam\'s club', category: 'Groceries' },
+      { keyword: 'smith\'s', category: 'Groceries' },
+      { keyword: 'smart & final', category: 'Groceries' },
+      { keyword: 'whole foods', category: 'Groceries' },
+      { keyword: 'trader joe', category: 'Groceries' },
+      { keyword: 'walmart', category: 'Groceries' },
+      { keyword: 'frontier', category: 'Flights & Travel' },
+      { keyword: 'delta', category: 'Flights & Travel' },
+      { keyword: 'southwest air', category: 'Flights & Travel' },
+      { keyword: 'zelle', category: 'Transfers & Zelle' },
+      { keyword: 'rent', category: 'Rent & Housing' },
+      { keyword: 'stellantis', category: 'Auto Loan & Insurance' },
+      { keyword: 'progressive', category: 'Auto Loan & Insurance' },
+      { keyword: 'geico', category: 'Auto Loan & Insurance' },
+      { keyword: 'nv energy', category: 'Utilities & Telecom' },
+      { keyword: 'southwest gas', category: 'Utilities & Telecom' },
+      { keyword: 'cox', category: 'Utilities & Telecom' },
+      { keyword: 't-mobile', category: 'Utilities & Telecom' },
+      { keyword: 'affirm', category: 'BNPL / Financing' },
+      { keyword: 'klarna', category: 'BNPL / Financing' },
+      { keyword: 'chevron', category: 'Gas & Transit' },
+      { keyword: 'shell', category: 'Gas & Transit' },
+      { keyword: 'amazon', category: 'Shopping & Retail' },
+      { keyword: 'target', category: 'Shopping & Retail' }
+    ];
+
+    // Generic sample preview dataset (only loaded if user explicitly clicks "Load Sample Preview")
+    const SAMPLE_PREVIEW_ROWS = [
+      { 'Date Purchased': '2026-11-26', 'Items': 'Oat Milk Latte (1 x $5.75), Croissant (1 x $4.25)', 'Store/Merchant': 'Starbucks', 'Total': 10.85, 'Tax': 0.85, 'Tip': 0.00, 'Account': 'Primary Credit Card', 'Source': 'App', 'Period': '2026-11' },
+      { 'Date Purchased': '2026-11-24', 'Items': 'Chicken Breast (1 x $18.50), Organic Eggs (1 x $7.49), Olive Oil (1 x $14.99)', 'Store/Merchant': 'Local Grocer', 'Total': 42.60, 'Tax': 1.62, 'Tip': 0.00, 'Account': 'Checking Debit', 'Source': 'Card', 'Period': '2026-11' },
+      { 'Date Purchased': '2026-11-20', 'Items': 'Roundtrip Flight Booking', 'Store/Merchant': 'Debit Purchase -visa Swp*ccs Frontier Airlines', 'Total': 184.40, 'Tax': 18.40, 'Tip': 0.00, 'Account': 'Checking Debit', 'Source': 'Card', 'Period': '2026-11' },
+      { 'Date Purchased': '2026-11-15', 'Items': 'Monthly Rent Payment', 'Store/Merchant': 'Zelle Instant Pmt - Landlord Rent', 'Total': 1450.00, 'Tax': 0.00, 'Tip': 0.00, 'Account': 'Checking Debit', 'Source': 'Zelle', 'Period': '2026-11' },
+      { 'Date Purchased': '2026-10-22', 'Items': 'Chicken Breast (1 x $17.90), Sparkling Water (2 x $5.50)', 'Store/Merchant': 'Local Grocer', 'Total': 30.15, 'Tax': 1.25, 'Tip': 0.00, 'Account': 'Checking Debit', 'Source': 'Card', 'Period': '2026-10' }
+    ];
+
+    // -------------------------------------------------------------------------
+    // 2. APPLICATION STATE
+    // -------------------------------------------------------------------------
+    let state = {
+      expenses: [],
+      filteredExpenses: [],
+      rules: [],
+      customOverrides: {},
+      scriptUrl: '',
+      secretToken: '',
+      offlineQueue: [],
+      activeTab: 'overview',
+      categoryChartType: 'doughnut',
+      editingTxId: null,
+      entryMode: 'quick'
+    };
+
+    let charts = {
+      category: null,
+      monthly: null,
+      merchant: null
+    };
+
+    // -------------------------------------------------------------------------
+    // 3. INITIALIZATION
+    // -------------------------------------------------------------------------
+    window.addEventListener('DOMContentLoaded', () => {
+      loadFromLocalStorage();
+      populateCategoryDropdowns();
+      initDefaultFormDate();
+      normalizeAndClassifyAll();
+      updateConnectionUI();
+      updateOfflineQueueUI();
+      populateFilterAndDatalistOptions();
+      applyFilters();
+      renderRulesList();
+
+      // Auto-sync immediately if URL + Token are already stored on device
+      if (state.scriptUrl && state.secretToken) {
+        fetchFromGoogleSheet(true);
+      }
+
+      window.addEventListener('online', () => {
+        if (state.offlineQueue.length > 0 && state.scriptUrl && state.secretToken) {
+          syncOfflineQueue();
+        }
+      });
+    });
+
+    function loadFromLocalStorage() {
+      try {
+        state.scriptUrl = localStorage.getItem(STORAGE_KEYS.URL) || '';
+        state.secretToken = localStorage.getItem(STORAGE_KEYS.TOKEN) || '';
+
+        document.getElementById('apps-script-url-input').value = state.scriptUrl;
+        document.getElementById('apps-script-token-input').value = state.secretToken;
+
+        const savedRules = localStorage.getItem(STORAGE_KEYS.RULES);
+        state.rules = savedRules ? JSON.parse(savedRules) : [...DEFAULT_RULES];
+
+        const savedOverrides = localStorage.getItem(STORAGE_KEYS.OVERRIDES);
+        state.customOverrides = savedOverrides ? JSON.parse(savedOverrides) : {};
+
+        const savedQueue = localStorage.getItem(STORAGE_KEYS.QUEUE);
+        state.offlineQueue = savedQueue ? JSON.parse(savedQueue) : [];
+
+        const savedRows = localStorage.getItem(STORAGE_KEYS.EXPENSES);
+        state.expenses = savedRows ? JSON.parse(savedRows) : [];
+      } catch (err) {
+        console.error('Local storage load error:', err);
+        state.expenses = [];
+        state.rules = [...DEFAULT_RULES];
+      }
+    }
+
+    function saveExpensesCache() {
+      localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(state.expenses));
+    }
+
+    function saveRulesCache() {
+      localStorage.setItem(STORAGE_KEYS.RULES, JSON.stringify(state.rules));
+      localStorage.setItem(STORAGE_KEYS.OVERRIDES, JSON.stringify(state.customOverrides));
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. PARSING & NORMALIZATION HELPERS (CURRENCY, DATES, MERCHANTS)
+    // -------------------------------------------------------------------------
+    function parseCurrencyValue(raw) {
+      if (typeof raw === 'number') return isNaN(raw) ? 0 : raw;
+      if (!raw) return 0;
+      const str = String(raw).trim();
+      const isNegative = str.startsWith('-') || (str.startsWith('(') && str.endsWith(')'));
+      const cleaned = str.replace(/[^0-9.]/g, '');
+      const num = parseFloat(cleaned) || 0;
+      return isNegative ? -num : num;
+    }
+
+    function formatCurrency(val) {
+      const num = Number(val) || 0;
+      const abs = Math.abs(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return num < 0 ? `-$${abs}` : `$${abs}`;
+    }
+
+    function normalizeDateStr(raw) {
+      if (!raw) return '';
+      const str = String(raw).trim();
+      if (str.includes('T')) {
+        const d = new Date(str);
+        if (!isNaN(d.getTime())) {
+          return d.toISOString().split('T')[0];
+        }
+        return str.split('T')[0];
+      }
+      const slashMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (slashMatch) {
+        return `${slashMatch[3]}-${slashMatch[1].padStart(2, '0')}-${slashMatch[2].padStart(2, '0')}`;
+      }
+      return str;
+    }
+
+    function derivePeriod(dateStr, existingPeriod) {
+      if (existingPeriod && /^\d{4}-\d{2}$/.test(String(existingPeriod).trim())) {
+        return String(existingPeriod).trim();
+      }
+      const clean = normalizeDateStr(dateStr);
+      if (clean.length >= 7 && /^\d{4}-\d{2}/.test(clean)) {
+        return clean.slice(0, 7);
+      }
+      return 'Unknown';
+    }
+
+    // Normalizes raw bank/card statement strings into clean merchant names for grouping
+    function normalizeMerchantName(rawMerchant) {
+      const raw = String(rawMerchant || '').trim();
+      if (!raw) return 'Unknown Merchant';
+      const lower = raw.toLowerCase();
+
+      if (lower.includes('zelle')) return 'Zelle Transfer';
+      if (lower.includes('frontier')) return 'Frontier Airlines';
+      if (lower.includes('starbucks')) return 'Starbucks';
+      if (lower.includes('sam\'s club') || lower.includes('sams club')) return 'Sam\'s Club';
+      if (lower.includes('smith\'s') || lower.includes('smiths')) return 'Smith\'s';
+      if (lower.includes('smart & final')) return 'Smart & Final';
+      if (lower.includes('uber eats')) return 'Uber Eats';
+      if (lower.includes('mcdonald')) return 'McDonald\'s';
+      if (lower.includes('five guys')) return 'Five Guys';
+      if (lower.includes('capriotti')) return 'Capriotti\'s';
+      if (lower.includes('panda express')) return 'Panda Express';
+      if (lower.includes('stellantis')) return 'Stellantis Financial';
+      if (lower.includes('progressive')) return 'Progressive Insurance';
+      if (lower.includes('nv energy')) return 'NV Energy';
+      if (lower.includes('southwest gas')) return 'Southwest Gas';
+      if (lower.includes('affirm')) return 'Affirm';
+      if (lower.includes('amazon') || lower.includes('amzn')) return 'Amazon';
+      if (lower.includes('walmart') || lower.includes('wm supercenter')) return 'Walmart';
+      if (lower.includes('target')) return 'Target';
+
+      // Strip common bank card prefixes
+      let cleaned = raw
+        .replace(/^debit purchase\s*-?\s*visa\s*/i, '')
+        .replace(/^pos purchase\s*/i, '')
+        .replace(/^ach withdrawal\s*/i, '')
+        .replace(/^swp\*ccs\s*/i, '')
+        .trim();
+
+      return cleaned || raw;
+    }
+
+    function classifyTransaction(tx) {
+      if (tx.id && state.customOverrides[tx.id]) {
+        return state.customOverrides[tx.id];
+      }
+      const haystack = `${tx.normalizedMerchant || ''} ${tx['Store/Merchant'] || ''} ${tx['Items'] || ''}`.toLowerCase();
+      for (const rule of state.rules) {
+        if (rule.keyword && haystack.includes(rule.keyword.toLowerCase())) {
+          return rule.category;
+        }
+      }
+      return 'Uncategorized';
+    }
+
+    function normalizeAndClassifyAll() {
+      state.expenses = state.expenses.map((tx, idx) => {
+        const cleanDate = normalizeDateStr(tx['Date Purchased']);
+        const rawMerchant = String(tx['Store/Merchant'] || '').trim();
+        const normalizedMerchant = normalizeMerchantName(rawMerchant);
+        const total = parseCurrencyValue(tx['Total']);
+        const tax = parseCurrencyValue(tx['Tax']);
+        const tip = parseCurrencyValue(tx['Tip']);
+        const period = derivePeriod(cleanDate, tx['Period']);
+        const id = tx.id || `row-${tx._row || idx}-${cleanDate}-${rawMerchant}`;
+
+        const enriched = {
+          ...tx,
+          id,
+          'Date Purchased': cleanDate,
+          'Store/Merchant': rawMerchant,
+          normalizedMerchant,
+          'Total': total,
+          'Tax': tax,
+          'Tip': tip,
+          'Account': String(tx['Account'] || 'Unspecified').trim(),
+          'Source': String(tx['Source'] || 'Sheet').trim(),
+          'Period': period
+        };
+        enriched.computedCategory = classifyTransaction(enriched);
+        return enriched;
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. TOKEN-AUTHENTICATED GOOGLE APPS SCRIPT 2-WAY SYNC
+    // -------------------------------------------------------------------------
+    function updateConnectionUI(syncState = null) {
+      const badge = document.getElementById('sync-badge');
+      const dot = document.getElementById('sync-dot');
+      const text = document.getElementById('sync-status-text');
+      const syncNowBtn = document.getElementById('sync-now-btn');
+      const promptBanner = document.getElementById('connect-prompt-banner');
+
+      const hasCredentials = Boolean(state.scriptUrl && state.secretToken);
+      promptBanner.classList.toggle('hidden', hasCredentials || state.expenses.length > 0);
+
+      if (!hasCredentials) {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
+        text.textContent = state.expenses.length > 0 ? 'Preview Mode' : 'Not Connected';
+        syncNowBtn.classList.add('hidden');
+        return;
+      }
+
+      syncNowBtn.classList.remove('hidden');
+      if (syncState === 'syncing') {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-500/30';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-indigo-400 animate-ping';
+        text.textContent = 'Syncing...';
+      } else if (syncState === 'error') {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-rose-500/15 text-rose-300 border border-rose-500/30';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-rose-400';
+        text.textContent = 'Offline / Cached';
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+        text.textContent = 'Connected';
+      }
+    }
+
+    function toggleTokenVisibility() {
+      const inp = document.getElementById('apps-script-token-input');
+      const btn = document.getElementById('toggle-token-vis-btn');
+      if (inp.type === 'password') {
+        inp.type = 'text';
+        btn.textContent = 'Hide';
+      } else {
+        inp.type = 'password';
+        btn.textContent = 'Show';
+      }
+    }
+
+    async function saveAndTestConnection() {
+      const url = document.getElementById('apps-script-url-input').value.trim();
+      const token = document.getElementById('apps-script-token-input').value.trim();
+
+      if (!url || !token) {
+        showToast('Please enter both your /exec URL and SECRET_TOKEN.', 'error');
+        return;
+      }
+
+      state.scriptUrl = url;
+      state.secretToken = token;
+      localStorage.setItem(STORAGE_KEYS.URL, url);
+      localStorage.setItem(STORAGE_KEYS.TOKEN, token);
+
+      closeModal('sheets-modal');
+      await fetchFromGoogleSheet(false);
+    }
+
+    async function fetchFromGoogleSheet(silent = false) {
+      if (!state.scriptUrl || !state.secretToken) {
+        openModal('sheets-modal');
+        return;
+      }
+
+      updateConnectionUI('syncing');
+      const icon = document.getElementById('sync-icon');
+      if (icon) icon.classList.add('animate-spin');
+
+      try {
+        const separator = state.scriptUrl.includes('?') ? '&' : '?';
+        const requestUrl = `${state.scriptUrl}${separator}token=${encodeURIComponent(state.secretToken)}`;
+
+        const response = await fetch(requestUrl, { method: 'GET' });
+        const data = await response.json();
+
+        if (data.error === 'Unauthorized') {
+          updateConnectionUI('error');
+          showToast('Unauthorized: Check that your SECRET_TOKEN matches Code.gs.', 'error');
+          return;
+        }
+
+        if (data && data.status === 'ok' && Array.isArray(data.rows)) {
+          state.expenses = data.rows.filter(r => r['Date Purchased'] || r['Store/Merchant'] || r['Total']);
+          normalizeAndClassifyAll();
+          saveExpensesCache();
+          populateFilterAndDatalistOptions();
+          applyFilters();
+          updateConnectionUI('connected');
+          if (!silent) {
+            showToast(`Synced ${state.expenses.length} rows from Google Sheet!`, 'success');
+          }
+        } else {
+          throw new Error('Unexpected payload returned from Apps Script');
+        }
+      } catch (err) {
+        console.error('Sheet sync error:', err);
+        updateConnectionUI('error');
+        if (!silent) {
+          showToast('Sync failed. Verify /exec URL, "Who has access: Anyone", and network connection.', 'error');
+        }
+      } finally {
+        if (icon) icon.classList.remove('animate-spin');
+      }
+    }
+
+    async function pushEntriesToSheet(entriesArray) {
+      if (!state.scriptUrl || !state.secretToken) return false;
+      try {
+        // text/plain avoids CORS preflight OPTIONS failure on Google Apps Script
+        await fetch(state.scriptUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            token: state.secretToken,
+            entries: entriesArray
+          })
+        });
+        return true;
+      } catch (err) {
+        console.error('Push to sheet failed:', err);
+        return false;
+      }
+    }
+
+    function queueOfflineEntries(entries) {
+      state.offlineQueue.push(...entries);
+      localStorage.setItem(STORAGE_KEYS.QUEUE, JSON.stringify(state.offlineQueue));
+      updateOfflineQueueUI();
+      showToast('Saved locally & queued to sync when online.', 'info');
+    }
+
+    function updateOfflineQueueUI() {
+      const btn = document.getElementById('offline-queue-btn');
+      const countEl = document.getElementById('offline-queue-count');
+      if (state.offlineQueue.length > 0 && state.scriptUrl && state.secretToken) {
+        btn.classList.remove('hidden');
+        btn.classList.add('inline-flex');
+        countEl.textContent = `${state.offlineQueue.length} Queued`;
+      } else {
+        btn.classList.add('hidden');
+        btn.classList.remove('inline-flex');
+      }
+    }
+
+    async function syncOfflineQueue() {
+      if (!state.scriptUrl || !state.secretToken || state.offlineQueue.length === 0) return;
+      const ok = await pushEntriesToSheet(state.offlineQueue);
+      if (ok) {
+        const count = state.offlineQueue.length;
+        state.offlineQueue = [];
+        localStorage.setItem(STORAGE_KEYS.QUEUE, JSON.stringify([]));
+        updateOfflineQueueUI();
+        showToast(`Flushed ${count} queued entry(ies) to Google Sheet!`, 'success');
+      } else {
+        showToast('Still offline — will retry automatically.', 'error');
+      }
+    }
+
+    function loadSamplePreview() {
+      state.expenses = JSON.parse(JSON.stringify(SAMPLE_PREVIEW_ROWS));
+      normalizeAndClassifyAll();
+      populateFilterAndDatalistOptions();
+      applyFilters();
+      updateConnectionUI();
+      closeModal('sheets-modal');
+      showToast('Loaded sample preview data (not saved to Google Sheet).', 'info');
+    }
+
+    function clearAllLocalData() {
+      Object.values(STORAGE_KEYS).forEach(k => localStorage.removeItem(k));
+      state.expenses = [];
+      state.filteredExpenses = [];
+      state.scriptUrl = '';
+      state.secretToken = '';
+      state.offlineQueue = [];
+      state.customOverrides = {};
+      state.rules = [...DEFAULT_RULES];
+      document.getElementById('apps-script-url-input').value = '';
+      document.getElementById('apps-script-token-input').value = '';
+      updateConnectionUI();
+      updateOfflineQueueUI();
+      populateFilterAndDatalistOptions();
+      applyFilters();
+      closeModal('sheets-modal');
+      showToast('Cleared all local storage cache and credentials.', 'info');
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. FILTERING & KPI CALCULATIONS
+    // -------------------------------------------------------------------------
+    function populateFilterAndDatalistOptions() {
+      const periodSel = document.getElementById('filter-period');
+      const accountSel = document.getElementById('filter-account');
+      const catSel = document.getElementById('filter-category');
+
+      const prevPeriod = periodSel.value;
+      const prevAccount = accountSel.value;
+      const prevCat = catSel.value;
+
+      const periods = [...new Set(state.expenses.map(e => e['Period']).filter(p => p && p !== 'Unknown'))].sort().reverse();
+      periodSel.innerHTML = `<option value="ALL">All Periods (${periods.length})</option>` +
+        periods.map(p => `<option value="${p}">${p}</option>`).join('');
+      if (periods.includes(prevPeriod)) {
+        periodSel.value = prevPeriod;
+      } else if (periods.length > 0 && !periodSel.dataset.autoPicked) {
+        periodSel.value = periods[0];
+        periodSel.dataset.autoPicked = 'true';
+      }
+
+      const accounts = [...new Set(state.expenses.map(e => e['Account']).filter(Boolean))].sort();
+      accountSel.innerHTML = `<option value="ALL">All Accounts (${accounts.length})</option>` +
+        accounts.map(a => `<option value="${a}">${a}</option>`).join('');
+      if (accounts.includes(prevAccount)) accountSel.value = prevAccount;
+
+      catSel.innerHTML = `<option value="ALL">All Categories</option>` +
+        CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('');
+      if (CATEGORIES.includes(prevCat)) catSel.value = prevCat;
+
+      // Populate form datalists for fast mobile autocomplete
+      const accDatalist = document.getElementById('account-datalist');
+      accDatalist.innerHTML = accounts.map(a => `<option value="${a}"></option>`).join('');
+
+      const merchants = [...new Set(state.expenses.map(e => e.normalizedMerchant).filter(Boolean))].sort();
+      const merchDatalist = document.getElementById('merchant-datalist');
+      merchDatalist.innerHTML = merchants.map(m => `<option value="${m}"></option>`).join('');
+    }
+
+    function applyFilters() {
+      const periodVal = document.getElementById('filter-period').value;
+      const accountVal = document.getElementById('filter-account').value;
+      const catVal = document.getElementById('filter-category').value;
+      const searchVal = document.getElementById('filter-search').value.trim().toLowerCase();
+
+      state.filteredExpenses = state.expenses.filter(tx => {
+        if (periodVal !== 'ALL' && tx['Period'] !== periodVal) return false;
+        if (accountVal !== 'ALL' && tx['Account'] !== accountVal) return false;
+        if (catVal !== 'ALL' && tx.computedCategory !== catVal) return false;
+        if (searchVal) {
+          const hay = `${tx.normalizedMerchant} ${tx['Store/Merchant']} ${tx['Items']} ${tx['Account']} ${tx['Source']} ${tx.computedCategory}`.toLowerCase();
+          if (!hay.includes(searchVal)) return false;
+        }
+        return true;
+      }).sort((a, b) => (b['Date Purchased'] || '').localeCompare(a['Date Purchased'] || ''));
+
+      updateKPIs();
+      renderActiveView();
+    }
+
+    function resetFilters() {
+      document.getElementById('filter-period').value = 'ALL';
+      document.getElementById('filter-account').value = 'ALL';
+      document.getElementById('filter-category').value = 'ALL';
+      document.getElementById('filter-search').value = '';
+      applyFilters();
+    }
+
+    function updateKPIs() {
+      const list = state.filteredExpenses;
+      const totalSpend = list.reduce((s, t) => s + t['Total'], 0);
+      const totalTax = list.reduce((s, t) => s + t['Tax'], 0);
+      const totalTip = list.reduce((s, t) => s + t['Tip'], 0);
+      const count = list.length;
+      const avgTicket = count > 0 ? totalSpend / count : 0;
+
+      const uniqueDays = new Set(list.map(t => t['Date Purchased']).filter(Boolean));
+      const dailyAvg = count > 0 ? totalSpend / (uniqueDays.size || 1) : 0;
+
+      // Top Category
+      const catTotals = {};
+      list.forEach(t => {
+        catTotals[t.computedCategory] = (catTotals[t.computedCategory] || 0) + t['Total'];
+      });
+      let topCat = '—', topCatVal = 0;
+      Object.entries(catTotals).forEach(([c, v]) => {
+        if (v > topCatVal) { topCat = c; topCatVal = v; }
+      });
+      const topCatPct = totalSpend > 0 ? ((topCatVal / totalSpend) * 100).toFixed(1) : '0.0';
+
+      // Top Merchant
+      const merchTotals = {};
+      list.forEach(t => {
+        const m = t.normalizedMerchant;
+        if (!merchTotals[m]) merchTotals[m] = { total: 0, count: 0 };
+        merchTotals[m].total += t['Total'];
+        merchTotals[m].count += 1;
+      });
+      let topMerch = '—', topMerchVal = 0, topMerchCount = 0;
+      Object.entries(merchTotals).forEach(([m, info]) => {
+        if (info.total > topMerchVal) {
+          topMerch = m;
+          topMerchVal = info.total;
+          topMerchCount = info.count;
+        }
+      });
+
+      document.getElementById('kpi-total-spend').textContent = formatCurrency(totalSpend);
+      document.getElementById('kpi-tax-tip-sub').textContent = `Tax ${formatCurrency(totalTax)} • Tip ${formatCurrency(totalTip)}`;
+      document.getElementById('kpi-tx-count').textContent = count.toLocaleString('en-US');
+      document.getElementById('kpi-avg-ticket').textContent = `Avg ticket: ${formatCurrency(avgTicket)}`;
+      document.getElementById('kpi-daily-avg').textContent = formatCurrency(dailyAvg);
+      document.getElementById('kpi-days-span').textContent = `${uniqueDays.size} active day${uniqueDays.size === 1 ? '' : 's'}`;
+      document.getElementById('kpi-top-cat').textContent = topCat;
+      document.getElementById('kpi-top-cat-sub').textContent = `${formatCurrency(topCatVal)} (${topCatPct}%)`;
+      document.getElementById('kpi-top-merch').textContent = topMerch;
+      document.getElementById('kpi-top-merch-sub').textContent = `${formatCurrency(topMerchVal)} (${topMerchCount} visit${topMerchCount === 1 ? '' : 's'})`;
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. TAB SWITCHING & VIEW RENDERERS
+    // -------------------------------------------------------------------------
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      ['overview', 'merchants', 'items', 'ledger', 'rules'].forEach(v => {
+        const viewEl = document.getElementById(`view-${v}`);
+        if (viewEl) viewEl.classList.toggle('hidden', v !== tabName);
+
+        const tabBtn = document.getElementById(`tab-${v}`);
+        if (tabBtn) {
+          tabBtn.classList.toggle('tab-active', v === tabName);
+          tabBtn.classList.toggle('text-slate-300', v !== tabName);
+        }
+
+        const mobBtn = document.getElementById(`mob-tab-${v}`);
+        if (mobBtn) {
+          mobBtn.classList.toggle('text-emerald-400', v === tabName);
+          mobBtn.classList.toggle('text-slate-400', v !== tabName);
+        }
+      });
+      renderActiveView();
+    }
+
+    function renderActiveView() {
+      if (state.activeTab === 'overview') renderOverviewView();
+      else if (state.activeTab === 'merchants') renderMerchantsView();
+      else if (state.activeTab === 'items') renderItemsView();
+      else if (state.activeTab === 'ledger') renderLedgerView();
+      else if (state.activeTab === 'rules') renderRulesList();
+    }
+
+    function setCategoryChartType(type) {
+      state.categoryChartType = type;
+      const dBtn = document.getElementById('cat-chart-doughnut-btn');
+      const bBtn = document.getElementById('cat-chart-bar-btn');
+      dBtn.className = type === 'doughnut' ? 'px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-600 text-white' : 'px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white';
+      bBtn.className = type === 'bar' ? 'px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-600 text-white' : 'px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white';
+      renderOverviewView();
+    }
+
+    function renderOverviewView() {
+      const list = state.filteredExpenses;
+      const totalSpend = list.reduce((s, t) => s + t['Total'], 0);
+
+      const catMap = {};
+      list.forEach(tx => {
+        const c = tx.computedCategory;
+        if (!catMap[c]) catMap[c] = { total: 0, count: 0 };
+        catMap[c].total += tx['Total'];
+        catMap[c].count += 1;
+      });
+      const sortedCats = Object.entries(catMap).sort((a, b) => b[1].total - a[1].total);
+      document.getElementById('cat-count-badge').textContent = `${sortedCats.length} categor${sortedCats.length === 1 ? 'y' : 'ies'}`;
+
+      const catListEl = document.getElementById('category-breakdown-list');
+      catListEl.innerHTML = sortedCats.length === 0
+        ? `<div class="text-center py-8 text-xs text-slate-500">No transactions to display. Connect your sheet or adjust filters.</div>`
+        : sortedCats.map(([cat, info]) => {
+            const pct = totalSpend > 0 ? (info.total / totalSpend) * 100 : 0;
+            const color = CATEGORY_COLORS[cat] || '#10b981';
+            return `
+              <div onclick="filterByCategory('${cat.replace(/'/g, "\\'")}')" class="cursor-pointer p-3 rounded-xl bg-[#0b0f19]/90 hover:bg-slate-800/90 border border-slate-800 transition">
+                <div class="flex items-center justify-between text-xs sm:text-sm mb-1.5">
+                  <div class="flex items-center gap-2 font-semibold text-white">
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${color}"></span>
+                    <span>${cat}</span>
+                    <span class="text-[11px] font-normal text-slate-400">(${info.count})</span>
+                  </div>
+                  <div class="font-bold text-white">${formatCurrency(info.total)} <span class="text-xs font-normal text-slate-400">(${pct.toFixed(1)}%)</span></div>
+                </div>
+                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div class="h-full rounded-full transition-all duration-300" style="width:${Math.max(pct, 2)}%; background:${color}"></div>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+      const ctxCat = document.getElementById('categoryChart').getContext('2d');
+      if (charts.category) charts.category.destroy();
+      const labels = sortedCats.map(x => x[0]);
+      const values = sortedCats.map(x => Number(x[1].total.toFixed(2)));
+      const bgColors = labels.map(l => CATEGORY_COLORS[l] || '#10b981');
+
+      charts.category = new Chart(ctxCat, {
+        type: state.categoryChartType,
+        data: {
+          labels,
+          datasets: [{
+            data: values,
+            backgroundColor: bgColors,
+            borderColor: '#111827',
+            borderWidth: state.categoryChartType === 'doughnut' ? 3 : 0,
+            borderRadius: state.categoryChartType === 'bar' ? 8 : 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: (_, elements) => {
+            if (elements && elements.length > 0) filterByCategory(labels[elements[0].index]);
+          },
+          plugins: {
+            legend: {
+              display: state.categoryChartType === 'doughnut',
+              position: 'right',
+              labels: { color: '#cbd5e1', font: { size: 11, family: 'Inter' }, boxWidth: 12, padding: 12 }
+            },
+            tooltip: { callbacks: { label: c => ` ${c.label}: ${formatCurrency(c.raw)}` } }
+          },
+          scales: state.categoryChartType === 'bar' ? {
+            x: { ticks: { color: '#94a3b8', font: { size: 11 } }, grid: { display: false } },
+            y: { ticks: { color: '#94a3b8', callback: v => '$' + v.toLocaleString() }, grid: { color: 'rgba(148,163,184,0.1)' } }
+          } : {}
+        }
+      });
+
+      // Monthly Trajectory Chart
+      const accountVal = document.getElementById('filter-account').value;
+      const categoryVal = document.getElementById('filter-category').value;
+      const monthlyMap = {};
+      state.expenses.forEach(tx => {
+        if (accountVal !== 'ALL' && tx['Account'] !== accountVal) return;
+        if (categoryVal !== 'ALL' && tx.computedCategory !== categoryVal) return;
+        const p = tx['Period'] || 'Unknown';
+        monthlyMap[p] = (monthlyMap[p] || 0) + tx['Total'];
+      });
+      const sortedMonths = Object.keys(monthlyMap).sort();
+
+      const ctxMonth = document.getElementById('monthlyTrendChart').getContext('2d');
+      if (charts.monthly) charts.monthly.destroy();
+      charts.monthly = new Chart(ctxMonth, {
+        type: 'bar',
+        data: {
+          labels: sortedMonths,
+          datasets: [{
+            label: 'Monthly Spend',
+            data: sortedMonths.map(m => Number(monthlyMap[m].toFixed(2))),
+            backgroundColor: 'rgba(16, 185, 129, 0.85)',
+            hoverBackgroundColor: '#34d399',
+            borderRadius: 10,
+            maxBarThickness: 48
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: (_, elements) => {
+            if (elements && elements.length > 0) {
+              document.getElementById('filter-period').value = sortedMonths[elements[0].index];
+              applyFilters();
+            }
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: c => ` Total: ${formatCurrency(c.raw)}` } }
+          },
+          scales: {
+            x: { ticks: { color: '#cbd5e1' }, grid: { display: false } },
+            y: { ticks: { color: '#94a3b8', callback: v => '$' + v.toLocaleString() }, grid: { color: 'rgba(148,163,184,0.1)' } }
+          }
+        }
+      });
+
+      // Account Breakdown
+      const accMap = {};
+      list.forEach(tx => {
+        const a = tx['Account'] || 'Unspecified';
+        if (!accMap[a]) accMap[a] = { total: 0, count: 0 };
+        accMap[a].total += tx['Total'];
+        accMap[a].count += 1;
+      });
+      const sortedAccs = Object.entries(accMap).sort((a, b) => b[1].total - a[1].total);
+      document.getElementById('account-breakdown-list').innerHTML = sortedAccs.length === 0
+        ? `<div class="text-center py-8 text-xs text-slate-500">No account data for current filter.</div>`
+        : sortedAccs.map(([acc, info]) => {
+            const pct = totalSpend > 0 ? (info.total / totalSpend) * 100 : 0;
+            return `
+              <div onclick="filterByAccount('${acc.replace(/'/g, "\\'")}')" class="cursor-pointer p-3 rounded-xl bg-[#0b0f19]/90 hover:bg-slate-800 border border-slate-800 transition">
+                <div class="flex items-center justify-between text-xs sm:text-sm mb-1">
+                  <span class="font-semibold text-slate-200 truncate pr-2">${acc}</span>
+                  <span class="font-bold text-emerald-400 shrink-0">${formatCurrency(info.total)}</span>
+                </div>
+                <div class="flex items-center justify-between text-[11px] text-slate-400">
+                  <span>${info.count} transaction${info.count === 1 ? '' : 's'}</span>
+                  <span>${pct.toFixed(1)}% of spend</span>
+                </div>
+              </div>
+            `;
+          }).join('');
+    }
+
+    function filterByCategory(cat) {
+      const sel = document.getElementById('filter-category');
+      sel.value = (sel.value === cat) ? 'ALL' : cat;
+      applyFilters();
+    }
+
+    function filterByAccount(acc) {
+      const sel = document.getElementById('filter-account');
+      sel.value = (sel.value === acc) ? 'ALL' : acc;
+      applyFilters();
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. MERCHANTS VIEW RENDERING
+    // -------------------------------------------------------------------------
+    function renderMerchantsView() {
+      const list = state.filteredExpenses;
+      const merchMap = {};
+      list.forEach(tx => {
+        const m = tx.normalizedMerchant || 'Unknown';
+        if (!merchMap[m]) {
+          merchMap[m] = { total: 0, count: 0, category: tx.computedCategory };
+        }
+        merchMap[m].total += tx['Total'];
+        merchMap[m].count += 1;
+      });
+
+      const sortedMerchants = Object.entries(merchMap).sort((a, b) => b[1].total - a[1].total);
+      document.getElementById('merchant-total-badge').textContent = `${sortedMerchants.length} Merchant${sortedMerchants.length === 1 ? '' : 's'}`;
+
+      const top10 = sortedMerchants.slice(0, 10);
+      const ctxMerch = document.getElementById('merchantChart').getContext('2d');
+      if (charts.merchant) charts.merchant.destroy();
+      charts.merchant = new Chart(ctxMerch, {
+        type: 'bar',
+        data: {
+          labels: top10.map(x => x[0]),
+          datasets: [{
+            label: 'Total Spend',
+            data: top10.map(x => Number(x[1].total.toFixed(2))),
+            backgroundColor: '#10b981',
+            borderRadius: 8
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: c => ` Spend: ${formatCurrency(c.raw)}` } }
+          },
+          scales: {
+            x: { ticks: { color: '#94a3b8', callback: v => '$' + v.toLocaleString() }, grid: { color: 'rgba(148,163,184,0.1)' } },
+            y: { ticks: { color: '#e2e8f0', font: { size: 11 } }, grid: { display: false } }
+          }
+        }
+      });
+
+      const tbody = document.getElementById('merchant-table-body');
+      tbody.innerHTML = sortedMerchants.length === 0
+        ? `<tr><td colspan="5" class="py-8 text-center text-xs text-slate-500">No merchants match your filter.</td></tr>`
+        : sortedMerchants.map(([name, info]) => {
+            const avg = info.total / info.count;
+            const color = CATEGORY_COLORS[info.category] || '#10b981';
+            return `
+              <tr onclick="searchMerchant('${name.replace(/'/g, "\\'")}')" class="cursor-pointer hover:bg-slate-800/60 transition">
+                <td class="py-3.5 px-4 font-semibold text-white">${name}</td>
+                <td class="py-3.5 px-4">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-200 border border-slate-700">
+                    <span class="w-2 h-2 rounded-full" style="background:${color}"></span>
+                    ${info.category}
+                  </span>
+                </td>
+                <td class="py-3.5 px-4 text-right text-slate-300">${info.count}</td>
+                <td class="py-3.5 px-4 text-right text-slate-400">${formatCurrency(avg)}</td>
+                <td class="py-3.5 px-4 text-right font-bold text-emerald-400">${formatCurrency(info.total)}</td>
+              </tr>
+            `;
+          }).join('');
+    }
+
+    function searchMerchant(merchantName) {
+      document.getElementById('filter-search').value = merchantName;
+      switchTab('ledger');
+      applyFilters();
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. ITEMS & RECEIPT LINE-ITEM ANALYTICS VIEW
+    // -------------------------------------------------------------------------
+    function parseItemsFromTransaction(tx) {
+      const raw = String(tx['Items'] || '').trim();
+      if (!raw) return [];
+
+      const tokens = raw.split(/,(?![^()]*\))/).map(t => t.trim()).filter(Boolean);
+      const parsedTokens = tokens.map(token => {
+        const qtyPriceMatch = token.match(/^(.+?)\s*\(\s*(\d+(?:\.\d+)?)\s*[xX*]\s*\$?(\d+(?:\.\d+)?)\s*\)$/);
+        if (qtyPriceMatch) {
+          const qty = parseFloat(qtyPriceMatch[2]);
+          const unit = parseFloat(qtyPriceMatch[3]);
+          return { name: qtyPriceMatch[1].trim(), qty, unitPrice: unit, totalPrice: qty * unit, hasExactPrice: true };
+        }
+        const singlePriceMatch = token.match(/^(.+?)\s*\(\s*\$?(\d+(?:\.\d+)?)\s*\)$/);
+        if (singlePriceMatch) {
+          const unit = parseFloat(singlePriceMatch[2]);
+          return { name: singlePriceMatch[1].trim(), qty: 1, unitPrice: unit, totalPrice: unit, hasExactPrice: true };
+        }
+        return { name: token, qty: 1, unitPrice: null, totalPrice: null, hasExactPrice: false };
+      });
+
+      const subtotal = Math.max(0, (tx['Total'] || 0) - (tx['Tax'] || 0) - (tx['Tip'] || 0));
+      const knownSum = parsedTokens.reduce((s, i) => s + (i.hasExactPrice ? i.totalPrice : 0), 0);
+      const unpricedCount = parsedTokens.filter(i => !i.hasExactPrice).length;
+      const estimatedEach = unpricedCount > 0 ? Math.max(0, (subtotal - knownSum) / unpricedCount) : 0;
+
+      return parsedTokens.map(item => ({
+        ...item,
+        unitPrice: item.hasExactPrice ? item.unitPrice : estimatedEach,
+        totalPrice: item.hasExactPrice ? item.totalPrice : estimatedEach
+      }));
+    }
+
+    function renderItemsView() {
+      const list = state.filteredExpenses;
+      const itemQuery = (document.getElementById('item-local-search').value || '').trim().toLowerCase();
+
+      const itemAgg = {};
+      let pricedLineCount = 0;
+
+      list.forEach(tx => {
+        const parsed = parseItemsFromTransaction(tx);
+        parsed.forEach(p => {
+          if (p.hasExactPrice) pricedLineCount++;
+          const key = p.name.toLowerCase();
+          if (!itemAgg[key]) {
+            itemAgg[key] = {
+              displayName: p.name,
+              qty: 0,
+              spend: 0,
+              unitPrices: [],
+              merchants: new Set(),
+              hasExact: false
+            };
+          }
+          itemAgg[key].qty += p.qty;
+          itemAgg[key].spend += p.totalPrice;
+          if (p.unitPrice > 0) itemAgg[key].unitPrices.push(p.unitPrice);
+          itemAgg[key].merchants.add(tx.normalizedMerchant);
+          if (p.hasExactPrice) itemAgg[key].hasExact = true;
+        });
+      });
+
+      const allItems = Object.values(itemAgg).sort((a, b) => b.spend - a.spend);
+      const filteredItems = itemQuery
+        ? allItems.filter(i => i.displayName.toLowerCase().includes(itemQuery) || [...i.merchants].some(m => m.toLowerCase().includes(itemQuery)))
+        : allItems;
+
+      document.getElementById('item-kpi-unique').textContent = allItems.length.toLocaleString('en-US');
+      document.getElementById('item-kpi-priced').textContent = pricedLineCount.toLocaleString('en-US');
+
+      const mostFreq = [...allItems].sort((a, b) => b.qty - a.qty)[0];
+      if (mostFreq) {
+        document.getElementById('item-kpi-top').textContent = mostFreq.displayName;
+        document.getElementById('item-kpi-top-sub').textContent = `${mostFreq.qty}x across ${mostFreq.merchants.size} store(s)`;
+      } else {
+        document.getElementById('item-kpi-top').textContent = '—';
+        document.getElementById('item-kpi-top-sub').textContent = '0 occurrences';
+      }
+
+      const tbody = document.getElementById('items-table-body');
+      tbody.innerHTML = filteredItems.length === 0
+        ? `<tr><td colspan="5" class="py-8 text-center text-xs text-slate-500">No items logged yet for current filter.</td></tr>`
+        : filteredItems.map(item => {
+            const minP = item.unitPrices.length ? Math.min(...item.unitPrices) : 0;
+            const maxP = item.unitPrices.length ? Math.max(...item.unitPrices) : 0;
+            const unitDisplay = (maxP - minP > 0.01)
+              ? `${formatCurrency(minP)} – ${formatCurrency(maxP)}`
+              : formatCurrency(item.qty > 0 ? item.spend / item.qty : 0);
+
+            const badge = item.hasExact
+              ? `<span class="ml-1.5 px-1.5 py-0.5 text-[10px] rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Exact</span>`
+              : `<span class="ml-1.5 px-1.5 py-0.5 text-[10px] rounded bg-slate-800 text-slate-400">Est.</span>`;
+
+            return `
+              <tr class="hover:bg-slate-800/50 transition">
+                <td class="py-3.5 px-4 font-semibold text-white">${item.displayName}${badge}</td>
+                <td class="py-3.5 px-4 text-xs text-slate-300">${[...item.merchants].join(', ')}</td>
+                <td class="py-3.5 px-4 text-right text-slate-200 font-medium">${item.qty}</td>
+                <td class="py-3.5 px-4 text-right text-slate-400">${unitDisplay}</td>
+                <td class="py-3.5 px-4 text-right font-bold text-emerald-400">${formatCurrency(item.spend)}</td>
+              </tr>
+            `;
+          }).join('');
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. SHEET LEDGER VIEW
+    // -------------------------------------------------------------------------
+    function renderLedgerView() {
+      const tbody = document.getElementById('ledger-table-body');
+      const list = state.filteredExpenses;
+
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-xs text-slate-500">No rows match the active filters.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.map(tx => {
+        const color = CATEGORY_COLORS[tx.computedCategory] || '#10b981';
+        const showSubRaw = tx.normalizedMerchant !== tx['Store/Merchant'];
+        return `
+          <tr class="hover:bg-slate-800/50 transition">
+            <td class="py-3 px-4 whitespace-nowrap text-slate-300 font-mono text-xs">${tx['Date Purchased']}</td>
+            <td class="py-3 px-4">
+              <div class="font-semibold text-white">${tx.normalizedMerchant}</div>
+              ${showSubRaw ? `<div class="text-[11px] text-slate-500 truncate max-w-[200px]" title="${tx['Store/Merchant'].replace(/"/g, '&quot;')}">${tx['Store/Merchant']}</div>` : ''}
+            </td>
+            <td class="py-3 px-4 whitespace-nowrap">
+              <button onclick="openCategoryEditModal('${tx.id}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+                <span class="w-2 h-2 rounded-full" style="background:${color}"></span>
+                <span>${tx.computedCategory}</span>
+              </button>
+            </td>
+            <td class="py-3 px-4 text-slate-300 max-w-xs truncate" title="${(tx['Items'] || '').replace(/"/g, '&quot;')}">${tx['Items'] || '—'}</td>
+            <td class="py-3 px-4 text-right text-slate-400 whitespace-nowrap">${formatCurrency(tx['Tax'])}</td>
+            <td class="py-3 px-4 text-right text-slate-400 whitespace-nowrap">${formatCurrency(tx['Tip'])}</td>
+            <td class="py-3 px-4 text-right font-bold text-emerald-400 whitespace-nowrap">${formatCurrency(tx['Total'])}</td>
+            <td class="py-3 px-4 whitespace-nowrap text-xs text-slate-300">${tx['Account']}</td>
+            <td class="py-3 px-4 whitespace-nowrap text-xs text-slate-400">${tx['Source']} • <span class="text-emerald-300">${tx['Period']}</span></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // -------------------------------------------------------------------------
+    // 11. RULES ENGINE & INLINE CATEGORY OVERRIDE
+    // -------------------------------------------------------------------------
+    function populateCategoryDropdowns() {
+      const optionsHtml = CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('');
+      document.getElementById('rule-category-select').innerHTML = optionsHtml;
+      document.getElementById('form-category').innerHTML = optionsHtml;
+      document.getElementById('edit-cat-select').innerHTML = optionsHtml;
+    }
+
+    function renderRulesList() {
+      const container = document.getElementById('rules-list-container');
+      container.innerHTML = state.rules.map((r, idx) => {
+        const color = CATEGORY_COLORS[r.category] || '#10b981';
+        return `
+          <div class="flex items-center justify-between p-3 rounded-xl bg-[#0b0f19] border border-slate-800">
+            <div class="flex items-center gap-3">
+              <span class="w-2.5 h-2.5 rounded-full" style="background:${color}"></span>
+              <div>
+                <span class="text-xs sm:text-sm font-semibold text-white">"${r.keyword}"</span>
+                <span class="text-xs text-slate-400 ml-2">&rarr; ${r.category}</span>
+              </div>
+            </div>
+            <button onclick="deleteRule(${idx})" class="text-xs text-slate-500 hover:text-rose-400 px-2 py-1">Remove</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addCategoryRule() {
+      const kwInput = document.getElementById('rule-keyword-input');
+      const kw = kwInput.value.trim().toLowerCase();
+      const cat = document.getElementById('rule-category-select').value;
+      if (!kw) {
+        showToast('Enter a merchant or item keyword first.', 'error');
+        return;
+      }
+      state.rules.unshift({ keyword: kw, category: cat });
+      kwInput.value = '';
+      saveRulesCache();
+      normalizeAndClassifyAll();
+      populateFilterAndDatalistOptions();
+      applyFilters();
+      renderRulesList();
+      showToast(`Rule added: "${kw}" → ${cat}`, 'success');
+    }
+
+    function deleteRule(idx) {
+      state.rules.splice(idx, 1);
+      saveRulesCache();
+      normalizeAndClassifyAll();
+      applyFilters();
+      renderRulesList();
+      showToast('Rule removed.', 'info');
+    }
+
+    function resetDefaultRules() {
+      state.rules = [...DEFAULT_RULES];
+      saveRulesCache();
+      normalizeAndClassifyAll();
+      applyFilters();
+      renderRulesList();
+      showToast('Restored default categorization rules.', 'info');
+    }
+
+    function openCategoryEditModal(txId) {
+      const tx = state.expenses.find(e => e.id === txId);
+      if (!tx) return;
+      state.editingTxId = txId;
+      document.getElementById('edit-cat-merchant').textContent = tx.normalizedMerchant;
+      document.getElementById('edit-cat-items').textContent = tx['Items'] || 'No items listed';
+      document.getElementById('edit-cat-select').value = tx.computedCategory;
+      document.getElementById('edit-cat-rule-label').textContent = tx.normalizedMerchant;
+      openModal('category-edit-modal');
+    }
+
+    function confirmCategoryEdit() {
+      const tx = state.expenses.find(e => e.id === state.editingTxId);
+      if (!tx) return;
+      const newCat = document.getElementById('edit-cat-select').value;
+      const saveRule = document.getElementById('edit-cat-save-rule').checked;
+
+      state.customOverrides[tx.id] = newCat;
+      if (saveRule && tx.normalizedMerchant) {
+        state.rules.unshift({ keyword: tx.normalizedMerchant.toLowerCase(), category: newCat });
+      }
+      saveRulesCache();
+      normalizeAndClassifyAll();
+      populateFilterAndDatalistOptions();
+      applyFilters();
+      closeModal('category-edit-modal');
+      showToast(`Updated category to ${newCat}`, 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 12. QUICK PURCHASE & ITEMIZED RECEIPT BUILDER MODAL
+    // -------------------------------------------------------------------------
+    function initDefaultFormDate() {
+      const dateInput = document.getElementById('form-date');
+      const periodInput = document.getElementById('form-period');
+      const today = new Date().toISOString().split('T')[0];
+      dateInput.value = today;
+      periodInput.value = today.slice(0, 7);
+
+      dateInput.onchange = () => {
+        periodInput.value = (dateInput.value || '').slice(0, 7);
+        updateReceiptPreview();
+      };
+    }
+
+    function openAddExpenseModal(startInReceiptMode = false) {
+      document.getElementById('add-expense-form').reset();
+      initDefaultFormDate();
+      document.getElementById('receipt-lines-container').innerHTML = '';
+      document.getElementById('paste-receipt-box').classList.add('hidden');
+      setEntryMode(startInReceiptMode ? 'receipt' : 'quick');
+      openModal('add-expense-modal');
+    }
+
+    function setEntryMode(mode) {
+      state.entryMode = mode;
+      const quickBtn = document.getElementById('mode-quick-btn');
+      const receiptBtn = document.getElementById('mode-receipt-btn');
+      const quickSec = document.getElementById('quick-mode-section');
+      const receiptSec = document.getElementById('receipt-mode-section');
+
+      if (mode === 'receipt') {
+        receiptBtn.className = 'py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white transition';
+        quickBtn.className = 'py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition';
+        quickSec.classList.add('hidden');
+        receiptSec.classList.remove('hidden');
+        if (document.getElementById('receipt-lines-container').children.length === 0) {
+          addReceiptLineRow();
+        }
+        updateReceiptPreview();
+      } else {
+        quickBtn.className = 'py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white transition';
+        receiptBtn.className = 'py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition';
+        quickSec.classList.remove('hidden');
+        receiptSec.classList.add('hidden');
+      }
+    }
+
+    function togglePasteReceiptBox() {
+      document.getElementById('paste-receipt-box').classList.toggle('hidden');
+    }
+
+    function parsePastedReceiptText() {
+      const raw = document.getElementById('paste-receipt-textarea').value;
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (lines.length === 0) return;
+
+      const container = document.getElementById('receipt-lines-container');
+      // Remove empty first row if untouched
+      if (container.children.length === 1) {
+        const firstName = container.querySelector('.line-name').value.trim();
+        const firstPrice = container.querySelector('.line-price').value;
+        if (!firstName && !firstPrice) container.innerHTML = '';
+      }
+
+      lines.forEach(line => {
+        // Match optional leading qty (e.g. "2x " or "2 ") and trailing price ("$12.99" or "12.99")
+        const match = line.match(/^(?:(\d+)\s*[xX*]?\s+)?(.+?)\s+\$?(\d+(?:\.\d{1,2})?)$/);
+        if (match) {
+          const qty = parseInt(match[1] || '1', 10);
+          const name = match[2].trim();
+          const linePrice = parseFloat(match[3]);
+          const unitPrice = qty > 1 ? (linePrice / qty) : linePrice;
+          addReceiptLineRow(name, qty, unitPrice.toFixed(2));
+        } else {
+          addReceiptLineRow(line, 1, '');
+        }
+      });
+
+      document.getElementById('paste-receipt-textarea').value = '';
+      document.getElementById('paste-receipt-box').classList.add('hidden');
+      recalcFormTotal();
+    }
+
+    function addReceiptLineRow(name = '', qty = 1, price = '') {
+      const container = document.getElementById('receipt-lines-container');
+      const row = document.createElement('div');
+      row.className = 'grid grid-cols-12 gap-2 items-center receipt-line-row';
+      row.innerHTML = `
+        <input type="text" value="${name.replace(/"/g, '&quot;')}" oninput="updateReceiptPreview()" placeholder="Item name" class="col-span-6 bg-[#111827] border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white line-name" />
+        <input type="number" min="1" step="1" value="${qty}" oninput="recalcFormTotal()" placeholder="Qty" class="col-span-2 bg-[#111827] border border-slate-700 rounded-lg px-2 py-2 text-xs text-white text-center line-qty" />
+        <input type="number" min="0" step="0.01" value="${price}" oninput="recalcFormTotal()" placeholder="$ Unit" class="col-span-3 bg-[#111827] border border-slate-700 rounded-lg px-2 py-2 text-xs text-white line-price" />
+        <button type="button" onclick="this.parentElement.remove(); recalcFormTotal();" class="col-span-1 text-slate-500 hover:text-rose-400 text-center text-sm font-bold">✕</button>
+      `;
+      container.appendChild(row);
+      updateReceiptPreview();
+    }
+
+    function getReceiptLineItems() {
+      const items = [];
+      document.querySelectorAll('.receipt-line-row').forEach(row => {
+        const name = row.querySelector('.line-name').value.trim();
+        const qty = parseFloat(row.querySelector('.line-qty').value) || 1;
+        const unitPrice = parseFloat(row.querySelector('.line-price').value) || 0;
+        if (name) {
+          items.push({ name, qty, unitPrice, lineSubtotal: qty * unitPrice });
+        }
+      });
+      return items;
+    }
+
+    function recalcFormTotal() {
+      const tax = parseFloat(document.getElementById('form-tax').value) || 0;
+      const tip = parseFloat(document.getElementById('form-tip').value) || 0;
+      if (state.entryMode === 'receipt') {
+        const lines = getReceiptLineItems();
+        const itemsSub = lines.reduce((s, l) => s + l.lineSubtotal, 0);
+        document.getElementById('form-total').value = (itemsSub + tax + tip).toFixed(2);
+        updateReceiptPreview();
+      }
+    }
+
+    function updateReceiptPreview() {
+      if (state.entryMode !== 'receipt') return;
+      const previewBox = document.getElementById('receipt-preview-box');
+      const lines = getReceiptLineItems();
+      const splitMode = document.getElementById('receipt-split-mode').value;
+      if (lines.length === 0) {
+        previewBox.textContent = 'Add line items above to preview sheet rows.';
+        return;
+      }
+      if (splitMode === 'single') {
+        const summary = lines.map(l => l.unitPrice > 0 ? `${l.name} (${l.qty} x $${l.unitPrice.toFixed(2)})` : l.name).join(', ');
+        previewBox.innerHTML = `<strong class="text-emerald-300">1 Sheet Row:</strong> ${summary}`;
+      } else {
+        previewBox.innerHTML = `<strong class="text-emerald-300">${lines.length} Sheet Rows:</strong> Each item logged with proportional Tax & Tip share.`;
+      }
+    }
+
+    function autoPredictFormCategory() {
+      const merchant = document.getElementById('form-merchant').value;
+      const predicted = classifyTransaction({
+        'Store/Merchant': merchant,
+        normalizedMerchant: normalizeMerchantName(merchant),
+        'Items': ''
+      });
+      document.getElementById('form-category').value = predicted;
+    }
+
+    async function handleSaveExpense(e) {
+      e.preventDefault();
+      const datePurchased = document.getElementById('form-date').value;
+      const account = document.getElementById('form-account').value.trim();
+      const merchant = document.getElementById('form-merchant').value.trim();
+      const chosenCategory = document.getElementById('form-category').value;
+      const tax = parseFloat(document.getElementById('form-tax').value) || 0;
+      const tip = parseFloat(document.getElementById('form-tip').value) || 0;
+      const total = parseFloat(document.getElementById('form-total').value) || 0;
+      const source = document.getElementById('form-source').value;
+      const period = derivePeriod(datePurchased, document.getElementById('form-period').value);
+
+      let entriesToCreate = [];
+
+      if (state.entryMode === 'receipt') {
+        const lines = getReceiptLineItems();
+        const splitMode = document.getElementById('receipt-split-mode').value;
+        if (lines.length === 0) {
+          showToast('Add at least one receipt line item.', 'error');
+          return;
+        }
+
+        if (splitMode === 'split') {
+          const itemsSub = lines.reduce((s, l) => s + l.lineSubtotal, 0);
+          entriesToCreate = lines.map(l => {
+            const weight = itemsSub > 0 ? (l.lineSubtotal / itemsSub) : (1 / lines.length);
+            const itemTax = Number((tax * weight).toFixed(2));
+            const itemTip = Number((tip * weight).toFixed(2));
+            const itemTotal = Number((l.lineSubtotal + itemTax + itemTip).toFixed(2));
+            return {
+              'Date Purchased': datePurchased,
+              'Items': l.unitPrice > 0 ? `${l.name} (${l.qty} x $${l.unitPrice.toFixed(2)})` : l.name,
+              'Store/Merchant': merchant,
+              'Total': itemTotal,
+              'Tax': itemTax,
+              'Tip': itemTip,
+              'Account': account,
+              'Source': source,
+              'Period': period
+            };
+          });
+        } else {
+          const formatted = lines.map(l => l.unitPrice > 0 ? `${l.name} (${l.qty} x $${l.unitPrice.toFixed(2)})` : l.name).join(', ');
+          entriesToCreate = [{
+            'Date Purchased': datePurchased,
+            'Items': formatted,
+            'Store/Merchant': merchant,
+            'Total': total,
+            'Tax': tax,
+            'Tip': tip,
+            'Account': account,
+            'Source': source,
+            'Period': period
+          }];
+        }
+      } else {
+        const simpleItems = document.getElementById('form-items-simple').value.trim();
+        entriesToCreate = [{
+          'Date Purchased': datePurchased,
+          'Items': simpleItems,
+          'Store/Merchant': merchant,
+          'Total': total,
+          'Tax': tax,
+          'Tip': tip,
+          'Account': account,
+          'Source': source,
+          'Period': period
+        }];
+      }
+
+      entriesToCreate.forEach((row, idx) => {
+        const id = `local-${Date.now()}-${idx}`;
+        row.id = id;
+        state.customOverrides[id] = chosenCategory;
+        state.expenses.unshift(row);
+      });
+
+      saveRulesCache();
+      normalizeAndClassifyAll();
+      saveExpensesCache();
+      populateFilterAndDatalistOptions();
+
+      document.getElementById('filter-period').value = period;
+      applyFilters();
+      closeModal('add-expense-modal');
+
+      if (state.scriptUrl && state.secretToken) {
+        if (navigator.onLine) {
+          const ok = await pushEntriesToSheet(entriesToCreate);
+          if (ok) {
+            showToast(`Saved ${entriesToCreate.length} row(s) & synced to Google Sheet!`, 'success');
+          } else {
+            queueOfflineEntries(entriesToCreate);
+          }
+        } else {
+          queueOfflineEntries(entriesToCreate);
+        }
+      } else {
+        showToast(`Saved locally (connect Sheet Sync to push to Google Drive).`, 'info');
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 13. CSV EXPORT BACKUP
+    // -------------------------------------------------------------------------
+    function exportCSV() {
+      const headers = ['Date Purchased', 'Items', 'Store/Merchant', 'Total', 'Tax', 'Tip', 'Account', 'Source', 'Period'];
+      const rows = state.filteredExpenses.map(tx => [
+        tx['Date Purchased'],
+        `"${String(tx['Items'] || '').replace(/"/g, '""')}"`,
+        `"${String(tx['Store/Merchant'] || '').replace(/"/g, '""')}"`,
+        tx['Total'].toFixed(2),
+        tx['Tax'].toFixed(2),
+        tx['Tip'].toFixed(2),
+        `"${String(tx['Account'] || '').replace(/"/g, '""')}"`,
+        `"${String(tx['Source'] || '').replace(/"/g, '""')}"`,
+        tx['Period']
+      ].join(','));
+
+      const csvContent = [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Expenses_Backup_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Exported CSV matching your Expenses sheet!', 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 14. MODAL & TOAST HELPERS
+    // -------------------------------------------------------------------------
+    function openModal(id) {
+      document.getElementById(id).classList.remove('hidden');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-500/50 text-rose-200',
+        info: 'bg-slate-900/95 border-emerald-500/40 text-slate-100'
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl text-xs font-medium backdrop-blur-md animate-slide-up ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.3s ease';
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+  </script>
+</body>
+</html>
